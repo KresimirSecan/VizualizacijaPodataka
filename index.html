@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8" />
+  <title>F1 Vozači Vizualizacija</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+  <style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    margin: 0;
+    background-color: #f4f4f9;
+    color: #333;
+  }
+
+  #main-container {
+    display: flex;
+    flex-direction: row;
+    padding: 20px;
+    gap: 20px;
+  }
+
+  #left-panel {
+    width: 65%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  #right-panel {
+    width: 35%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #map {
+    width: 100%;
+    height: 420px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    background-color: #fff;
+  }
+
+  #filter-driver-container {
+    display: flex;
+    gap: 15px;
+    margin-top: 10px;
+  }
+
+  #filter-section, #driver-list {
+    flex: 1;
+    background: #fff;
+    padding: 16px;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  }
+
+  #filter-section label,
+  #driver-list label {
+    font-weight: 500;
+  }
+
+  #driver-stats {
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 16px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  }
+
+  #driver-stats h3 {
+    font-size: 16px;
+    margin-bottom: 10px;
+  }
+
+  #chart-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .chart-box {
+    background: #fefefe;
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    width: 100%;
+    text-align: center;
+  }
+
+  #drivers {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  #drivers li {
+    cursor: pointer;
+    padding: 6px 10px;
+    border-bottom: 1px solid #e0e0e0;
+    transition: background-color 0.2s ease;
+  }
+
+  #drivers li:hover {
+    background-color: #f1f1f1;
+  }
+
+  #search-bar {
+    width: 100%;
+    padding: 8px 10px;
+    margin: 10px 0;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 14px;
+  }
+
+  #search-results div {
+    cursor: pointer;
+    padding: 6px 10px;
+    background: #e8e8e8;
+    margin-top: 4px;
+    border-radius: 6px;
+    transition: background-color 0.2s ease;
+  }
+
+  #search-results div:hover {
+    background-color: #d2d2d2;
+  }
+
+  #year-slider {
+    width: 100%;
+    margin-top: 5px;
+  }
+
+  button {
+    margin-top: 10px;
+    padding: 8px 12px;
+    background-color: #007bff;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  button:hover {
+    background-color: #0056b3;
+  }
+
+  select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 14px;
+    margin-top: 5px;
+    background-color: #fff;
+    cursor: pointer;
+    transition: border-color 0.2s ease;
+  }
+
+  select:focus {
+    outline: none;
+    border-color: #007bff;
+  }
+
+  input[type="checkbox"] {
+    margin-right: 6px;
+    cursor: pointer;
+  }
+
+  svg {
+    display: block;
+    margin: 0 auto;
+  }
+
+  </style>
+</head>
+<body>
+  <div id="main-container">
+    <div id="left-panel">
+      <svg id="map"></svg>
+
+      <div id="filter-driver-container">
+        <div id="filter-section">
+          <div id="year-slider-container">
+            <label for="year-slider"><strong>Filtriraj po godini:</strong></label>
+            <input type="range" id="year-slider" min="1950" max="2022" value="2022" />
+            <span id="year-value">2022</span>
+          </div>
+
+          <div id="country-label" style="margin-top: 5px;">Odabrana država: </div>
+
+          <div id="filters" style="margin-top: 10px;">
+            <strong>Filteri:</strong><br />
+            <label><input type="checkbox" id="active-filter" /> Aktivan vozač</label><br />
+            <label><input type="checkbox" id="champion-filter" /> Svjetski prvak</label><br />
+            <button id="clear-filters" style="margin-top: 10px;">Očisti filtere</button>
+          </div>
+
+          
+          <div id="linechart-container">
+            <label for="linechart-select"><strong>Odaberi prikaz linijskog grafa:</strong></label>
+            <select id="linechart-select" style="margin-top: 5px;">
+              <option value="Race_Entries">Broj utrka po desetljeću</option>
+              <option value="Points_Per_Entry">Prosječni bodovi po utrci kroz desetljeća</option>
+              <option value="Fastest_Laps">Najbrži krugovi po desetljeću</option>
+            </select>
+            <svg id="linechart" width="600" height="250"></svg>
+          </div>
+        </div>
+
+        <div id="driver-list">
+          <h3 style="margin-top: 0;">Popis vozača</h3>
+          <input type="text" id="search-bar" placeholder="Pretraži vozača..." />
+          <div id="search-results"></div>
+          <ul id="drivers"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="right-panel">
+      <div id="driver-stats">
+        <h3>Statistike odabranog vozača</h3>
+        <div id="stats"></div>
+      </div>
+      <div id="chart-container">
+        <div class="chart-box"><svg id="pie-win" width="200" height="150"></svg></div>
+        <div class="chart-box"><svg id="pie-podium" width="200" height="150"></svg></div>
+        <div class="chart-box"><svg id="pie-pole" width="200" height="150"></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  let f1Data = [];
+  let selectedCountry = null;
+
+  function normalizeCountryName(name) {
+    const map = {
+      "USA": "United States of America",
+      "UK": "United Kingdom",
+      "England": "United Kingdom"
+    };
+    return map[name] || name;
+  }
+
+  Promise.all([
+    d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),
+    d3.csv("F1Drivers_Dataset.csv")
+  ]).then(([world, data]) => {
+    f1Data = data;
+    const countries = topojson.feature(world, world.objects.countries).features;
+
+    const svg = d3.select("#map").attr("width", 700).attr("height", 350);
+    const projection = d3.geoNaturalEarth1().scale(130).translate([350, 175]);
+    const path = d3.geoPath().projection(projection);
+
+    svg.selectAll("path")
+      .data(countries)
+      .join("path")
+      .attr("d", path)
+      .attr("stroke", "#555")
+      .attr("fill", "#ddd")
+      .attr("class", "country");
+
+    updateMapByYear(+d3.select("#year-slider").property("value"));
+
+    d3.select("#year-slider").on("input", function () {
+      d3.select("#year-value").text(this.value);
+      updateMapByYear(+this.value);
+      updateDriverList();
+    });
+
+    d3.select("#active-filter").on("change", updateDriverList);
+    d3.select("#champion-filter").on("change", updateDriverList);
+
+    d3.select("#clear-filters").on("click", () => {
+      d3.selectAll("#active-filter, #champion-filter").property("checked", false);
+      d3.select("#year-slider").property("value", 2022);
+      d3.select("#year-value").text(2022);
+      d3.select("#search-bar").property("value", "");
+      d3.select("#search-results").html("");
+      d3.select("#country-label").text("Odabrana država: ");
+      selectedCountry = null;
+      updateMapByYear(2022);
+      updateDriverList();
+      clearCharts();
+      d3.select("#stats").html("");
+    });
+
+    d3.select("#search-bar").on("input", function () {
+      const query = this.value.trim().toLowerCase();
+      const results = f1Data.filter(d => d.Driver.toLowerCase().includes(query));
+      const resultBox = d3.select("#search-results").html("");
+      results.slice(0, 10).forEach(d => {
+        resultBox.append("div")
+          .text(d.Driver)
+          .on("click", () => {
+            resultBox.html("");
+            d3.select("#search-bar").property("value", d.Driver);
+            showDriverStats(d);
+          });
+      });
+    });
+
+    function updateMapByYear(year) {
+      const available = new Set();
+      f1Data.forEach(d => {
+        try {
+          const seasons = JSON.parse(d.Seasons.replace(/'/g, '"'));
+          if (seasons.includes(year)) {
+            available.add(normalizeCountryName(d.Nationality));
+          }
+        } catch { }
+      });
+
+      svg.selectAll(".country")
+        .attr("fill", d => {
+          const isAvailable = available.has(d.properties.name);
+          const isSelected = d.properties.name === selectedCountry;
+          return isSelected ? "red" : isAvailable ? "#a7c7e7" : "#ddd";
+        })
+        .style("cursor", d => available.has(d.properties.name) ? "pointer" : "default")
+        .on("click", (event, d) => {
+          if (!available.has(d.properties.name)) return;
+          selectedCountry = d.properties.name;
+          d3.select("#country-label").text("Odabrana država: " + selectedCountry);
+          updateMapByYear(year);
+          updateDriverList();
+        });
+    }
+
+    function updateDriverList() {
+      const list = d3.select("#drivers").html("");
+      const year = +d3.select("#year-slider").property("value");
+      const showActive = d3.select("#active-filter").property("checked");
+      const showChampion = d3.select("#champion-filter").property("checked");
+
+      let filtered = f1Data;
+      if (selectedCountry) {
+        filtered = filtered.filter(d => normalizeCountryName(d.Nationality) === selectedCountry);
+      }
+
+      filtered = filtered.filter(d => {
+        if (showActive && d.Active !== "True") return false;
+        if (showChampion && d.Champion !== "True") return false;
+        try {
+          return JSON.parse(d.Seasons.replace(/'/g, '"')).includes(year);
+        } catch {
+          return false;
+        }
+      });
+
+      if (filtered.length === 0) {
+        list.append("li").text("Nema vozača za zadane filtere.");
+      } else {
+        filtered.forEach(d => {
+          list.append("li").text(d.Driver).on("click", () => showDriverStats(d));
+        });
+      }
+    }
+
+    function showDriverStats(driver) {
+      const winRate = +driver.Win_Rate * 100;
+      const podiumRate = +driver.Podium_Rate * 100;
+      const poleRate = +driver.Pole_Rate * 100;
+
+      d3.select("#stats").html(`
+        <p><strong>Ime:</strong> ${driver.Driver}</p>
+        <p><strong>Nacionalnost:</strong> ${driver.Nationality}</p>
+        <p><strong>Sezone:</strong> ${driver.Seasons}</p>
+        <p><strong>Prvak:</strong> ${driver.Champion === "True" ? "Da" : "Ne"}</p>
+        <p><strong>Aktivan:</strong> ${driver.Active== "True" ? "Da" : "Ne"}</p>
+        <p><strong>Utrke:</strong> ${driver.Race_Entries}</p>
+        <p><strong>Pobjede:</strong> ${driver.Race_Wins}</p>
+      `);
+
+      clearCharts();
+      drawPie("#pie-win", winRate, "#4caf50", "Pobjede");
+      drawPie("#pie-podium", podiumRate, "#2196f3", "Postolja");
+      drawPie("#pie-pole", poleRate, "#f44336", "Pole");
+    }
+
+    function clearCharts() {
+      d3.select("#pie-win").html("");
+      d3.select("#pie-podium").html("");
+      d3.select("#pie-pole").html("");
+    }
+
+    function drawPie(selector, percent, color, label) {
+      const svg = d3.select(selector),
+            width = +svg.attr("width"),
+            height = +svg.attr("height"),
+            radius = Math.min(width, height) / 2 - 10;
+
+      const g = svg.append("g")
+        .attr("transform", `translate(${width / 2}, ${height / 2})`);
+
+      const data = [percent, 100 - percent];
+      const pie = d3.pie();
+      const arc = d3.arc().innerRadius(0).outerRadius(radius);
+      const colorScale = d3.scaleOrdinal().range([color, "#eee"]);
+
+      g.selectAll("path")
+        .data(pie(data))
+        .join("path")
+        .attr("fill", (d, i) => colorScale(i))
+        .transition().duration(800)
+        .attrTween("d", function(d) {
+          const i = d3.interpolate({ startAngle: 0, endAngle: 0 }, d);
+          return t => arc(i(t));
+        });
+
+      g.append("text")
+        .attr("text-anchor", "middle")
+        .attr("dy", ".35em")
+        .style("font-size", "16px")
+        .style("font-weight", "bold")
+        .text(`${label}: ${percent.toFixed(1)}%`);
+    }
+
+    function initializeLineChart() {
+      const svg = d3.select("#linechart"),
+            margin = {top: 20, right: 20, bottom: 40, left: 50},
+            width = +svg.attr("width") - margin.left - margin.right,
+            height = +svg.attr("height") - margin.top - margin.bottom;
+
+      const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleLinear().range([0, width]);
+      const y = d3.scaleLinear().range([height, 0]);
+
+      const line = d3.line()
+        .x(d => x(d.decade))
+        .y(d => y(d.value));
+
+      const xAxis = g.append("g").attr("transform", `translate(0,${height})`);
+      const yAxis = g.append("g");
+
+      const path = g.append("path")
+        .attr("fill", "none")
+        .attr("stroke", "#3f51b5")
+        .attr("stroke-width", 2);
+
+      const updateChart = (metric) => {
+        const decadeMap = {};
+
+        f1Data.forEach(d => {
+          try {
+            const seasons = JSON.parse(d.Seasons.replace(/'/g, '"'));
+            seasons.forEach(year => {
+              const decade = Math.floor(year / 10) * 10;
+              if (!decadeMap[decade]) {
+                decadeMap[decade] = {count: 0, total: 0};
+              }
+
+              const val = +d[metric] || 0;
+              decadeMap[decade].count += 1;
+              decadeMap[decade].total += (metric === "Points_Per_Entry" ? val : Math.round(val));
+            });
+          } catch {}
+        });
+
+        const data = Object.entries(decadeMap)
+          .map(([decade, {count, total}]) => ({
+            decade: +decade,
+            value: metric === "Points_Per_Entry" ? total / count : total
+          }))
+          .sort((a, b) => a.decade - b.decade);
+
+        x.domain(d3.extent(data, d => d.decade));
+        y.domain([0, d3.max(data, d => d.value) * 1.1]);
+
+        xAxis.transition().duration(750).call(d3.axisBottom(x).tickFormat(d3.format("d")));
+        yAxis.transition().duration(750).call(d3.axisLeft(y));
+
+        path.datum(data)
+          .transition()
+          .duration(1000)
+          .attr("d", line);
+      };
+
+      d3.select("#linechart-select").on("change", function() {
+        updateChart(this.value);
+      });
+
+      updateChart("Race_Entries");
+    }
+
+    initializeLineChart(); 
+  });
+</script>
+</body>
+</html>
